@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminal Emulator d'Apprentissage</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        .terminal-text { font-family: 'Courier New', 'Consolas', monospace; }
+        .cursor { animation: blink 1s step-end infinite; }
+        @keyframes blink { from, to { opacity: 1; } 50% { opacity: 0; } }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #888; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #555; }
+        .lesson-complete { border-left: 4px solid #22c55e; }
+        .lesson-current { border-left: 4px solid #eab308; }
+        #command-input:empty::before { content: attr(data-placeholder); color: #6b7280; pointer-events: none; }
+        .output-line { animation: fadeSlide 0.2s ease-out; }
+        @keyframes fadeSlide { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+        @media (max-width: 768px) {
+            .terminal-layout { flex-direction: column; }
+            .terminal-layout > div { width: 100% !important; margin-right: 0 !important; }
+            #terminal { min-height: 280px !important; }
+            #lesson-panel { min-height: 220px; }
+            .hide-mobile { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-100 to-gray-200 h-full flex flex-col">
+    <header id="appHeader" class="bg-gray-900 text-white p-4 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-green-500/20 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-terminal text-green-400 text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">Terminal d'Apprentissage</h1>
+                    <span class="text-xs text-gray-400 hide-mobile">Apprenez le Linux en pratiquant</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="tutorialBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-all hover:shadow-lg hover:shadow-blue-600/25">
+                    <i class="fas fa-graduation-cap"></i>
+                    <span class="hide-mobile">Tutoriel</span>
+                </button>
+                <button id="cheatSheetBtn" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-all">
+                    <i class="fas fa-paperclip"></i>
+                    <span class="hide-mobile">Aide</span>
+                </button>
+                <div class="relative" id="themeDropdown">
+                    <button class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-all">
+                        <i class="fas fa-palette"></i>
+                        <span class="hide-mobile">Thème</span>
+                        <i class="fas fa-chevron-down text-[10px]"></i>
+                    </button>
+                    <div class="hidden absolute right-0 mt-2 w-44 bg-white rounded-xl shadow-2xl py-1.5 z-50 border border-gray-200" id="themeMenu">
+                        <a href="#" class="theme-option flex items-center gap-2.5 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-theme="dark"><i class="fas fa-moon w-4 text-gray-600"></i> Sombre</a>
+                        <a href="#" class="theme-option flex items-center gap-2.5 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-theme="light"><i class="fas fa-sun w-4 text-amber-500"></i> Clair</a>
+                        <a href="#" class="theme-option flex items-center gap-2.5 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-theme="hacker"><i class="fas fa-user-secret w-4 text-green-600"></i> Hacker</a>
+                        <a href="#" class="theme-option flex items-center gap-2.5 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-theme="ocean"><i class="fas fa-water w-4 text-blue-500"></i> Océan</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex flex-grow container mx-auto my-3 h-full gap-3 terminal-layout">
+        <div class="flex flex-col w-3/5 h-full">
+            <div id="terminalHeader" class="bg-gray-800 text-gray-200 px-3 py-2 rounded-t-xl flex justify-between items-center select-none">
+                <div class="flex items-center gap-1.5">
+                    <div class="w-3 h-3 rounded-full bg-red-500/90"></div>
+                    <div class="w-3 h-3 rounded-full bg-yellow-500/90"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-500/90"></div>
+                </div>
+                <div class="text-xs terminal-text text-gray-400">user@learn-terminal <span class="text-gray-600">—</span> <span id="headerPath">~</span></div>
+                <div class="flex items-center gap-1">
+                    <button id="clearBtn" class="text-gray-500 hover:text-white p-1.5 rounded-lg hover:bg-gray-700 transition-all" title="Effacer (Ctrl+L)"><i class="fas fa-eraser text-sm"></i></button>
+                    <button id="fullscreenBtn" class="text-gray-500 hover:text-white p-1.5 rounded-lg hover:bg-gray-700 transition-all" title="Plein écran"><i class="fas fa-expand text-sm"></i></button>
+                </div>
+            </div>
+            <div id="terminal" class="bg-gray-900 text-green-400 p-3 flex-grow terminal-text custom-scrollbar rounded-b-xl overflow-y-auto h-full relative text-sm leading-relaxed" style="min-height: 400px;">
+                <div id="output">
+                    <div class="mb-3 output-line">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="inline-block w-2 h-2 rounded-full bg-green-500/60"></span>
+                            <span class="text-blue-300 font-bold">Terminal v3.0</span>
+                        </div>
+                        <div class="text-gray-400 ml-4">Tapez <span class="text-yellow-400">help</span> pour les commandes, <span class="text-yellow-400">tutorial</span> pour le tutoriel.</div>
+                        <div class="text-gray-500 text-xs ml-4 mt-0.5">Astuce: <kbd class="bg-gray-800 px-1 rounded text-gray-300">Tab</kbd> complétion · <kbd class="bg-gray-800 px-1 rounded text-gray-300">↑↓</kbd> historique · <kbd class="bg-gray-800 px-1 rounded text-gray-300">Ctrl+L</kbd> effacer</div>
+                    </div>
+                </div>
+                <div id="prompt-line" class="flex items-start">
+                    <span class="text-blue-400 mr-2 shrink-0 select-none">user@learn-terminal:<span id="promptPath">~</span>$</span>
+                    <div id="command-input" class="flex-grow outline-none whitespace-pre-wrap break-all text-white" contenteditable="true" data-placeholder="Tapez une commande..."></div>
+                    <span class="cursor text-green-400 font-bold">▊</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-2/5 flex flex-col h-full">
+            <div id="lessonHeader" class="bg-gray-800 text-white px-4 py-2.5 rounded-t-xl flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-book-open text-blue-400 text-sm"></i>
+                    <h2 class="font-semibold text-sm">Guide & Leçons</h2>
+                </div>
+                <div class="flex items-center gap-1">
+                    <span id="progressBadge" class="hidden text-[11px] bg-blue-600/30 text-blue-300 px-2 py-0.5 rounded-lg font-medium"></span>
+                    <button id="prevLessonBtn" class="text-gray-500 hover:text-white p-1.5 rounded-lg hover:bg-gray-700 transition-all"><i class="fas fa-chevron-left text-xs"></i></button>
+                    <button id="nextLessonBtn" class="text-gray-500 hover:text-white p-1.5 rounded-lg hover:bg-gray-700 transition-all"><i class="fas fa-chevron-right text-xs"></i></button>
+                </div>
+            </div>
+            <div id="lesson-panel" class="bg-white p-4 flex-grow rounded-b-xl overflow-y-auto custom-scrollbar shadow-inner text-sm leading-relaxed">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                        <i class="fas fa-terminal text-blue-600 text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-800">Bienvenue!</h3>
+                        <p class="text-xs text-gray-500">Terminal interactif pour apprendre Linux</p>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <p class="text-gray-600">Outil interactif pour apprendre les commandes Linux dans un environnement sûr et guidé.</p>
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
+                        <h4 class="font-semibold text-blue-800 text-xs uppercase tracking-wide mb-2">Pour commencer</h4>
+                        <div class="space-y-1.5 text-sm text-gray-700">
+                            <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-blue-200 text-blue-700 text-xs flex items-center justify-center font-bold">1</span>Tapez <code class="bg-blue-100 px-1.5 py-0.5 rounded text-blue-700 font-mono text-xs">tutorial</code></div>
+                            <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-blue-200 text-blue-700 text-xs flex items-center justify-center font-bold">2</span>Tapez <code class="bg-blue-100 px-1.5 py-0.5 rounded text-blue-700 font-mono text-xs">help</code> pour les commandes</div>
+                            <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-blue-200 text-blue-700 text-xs flex items-center justify-center font-bold">3</span>Utilisez <kbd class="bg-blue-100 px-1.5 py-0.5 rounded text-blue-700 font-mono text-xs">Tab</kbd> pour la complétion</div>
+                        </div>
+                    </div>
+                    <div id="lessonList" class="space-y-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tutorialModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full mx-4">
+            <div class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-4 rounded-t-2xl flex justify-between items-center">
+                <h3 class="text-lg font-bold flex items-center gap-2"><i class="fas fa-graduation-cap"></i> Guide d'introduction</h3>
+                <button class="modal-close text-white/80 hover:text-white transition-colors"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 max-h-80 overflow-y-auto custom-scrollbar space-y-4">
+                <p class="text-gray-600">Bienvenue! Cette application simule un terminal Linux pour apprendre les commandes sans risque.</p>
+                <div class="bg-gray-50 rounded-xl p-4 space-y-3">
+                    <h4 class="font-semibold text-gray-800 flex items-center gap-2"><i class="fas fa-star text-amber-400 text-xs"></i> Fonctionnalités</h4>
+                    <div class="space-y-2 text-sm text-gray-600">
+                        <div class="flex items-start gap-2"><i class="fas fa-terminal text-gray-400 mt-1 text-xs"></i><span>Terminal simulé avec 25+ commandes</span></div>
+                        <div class="flex items-start gap-2"><i class="fas fa-graduation-cap text-gray-400 mt-1 text-xs"></i><span>Tutoriel interactif de 15 leçons</span></div>
+                        <div class="flex items-start gap-2"><i class="fas fa-link text-gray-400 mt-1 text-xs"></i><span>Pipes | et enchaînement de commandes</span></div>
+                        <div class="flex items-start gap-2"><i class="fas fa-palette text-gray-400 mt-1 text-xs"></i><span>4 thèmes visuels</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-gray-50 px-6 py-4 rounded-b-2xl flex justify-between items-center border-t border-gray-200">
+                <button id="startTutorialBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-xl text-sm font-medium transition-all hover:shadow-lg hover:shadow-blue-600/25 flex items-center gap-2"><i class="fas fa-play"></i> Commencer le tutoriel</button>
+                <button id="closeTutorialBtn2" class="text-gray-500 hover:text-gray-700 px-4 py-2 rounded-xl text-sm transition-colors">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="cheatSheetModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full mx-4 max-h-[80vh] flex flex-col">
+            <div class="bg-gradient-to-r from-gray-700 to-gray-800 text-white px-6 py-4 rounded-t-2xl flex justify-between items-center">
+                <h3 class="text-lg font-bold flex items-center gap-2"><i class="fas fa-paperclip"></i> Aide-mémoire</h3>
+                <button class="modal-close text-white/80 hover:text-white transition-colors"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto custom-scrollbar space-y-4 flex-grow">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-folder-open text-blue-500 text-xs mr-1"></i> Navigation</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">pwd</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">ls [-la]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">cd [dossier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">tree</code></div></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-file text-amber-500 text-xs mr-1"></i> Fichiers</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">cat [fichier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">touch [fichier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">mkdir [-p] [dossier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">rm [-rf] [fichier]</code></div></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-arrows-alt text-green-500 text-xs mr-1"></i> Manipulation</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">cp [-r] src dst</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">mv src dst</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">echo [texte] > fichier</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">chmod [mode] fichier</code></div></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-search text-purple-500 text-xs mr-1"></i> Recherche</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">grep [-inr] motif f</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">find -name [motif]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">head [-n N] f</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">tail [-n N] f</code></div></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-calculator text-red-400 text-xs mr-1"></i> Utilitaires</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">sort [fichier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">wc [-lwc] [fichier]</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">history</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">man [commande]</code></div></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><h4 class="font-bold text-gray-800 text-sm mb-1.5"><i class="fas fa-info-circle text-cyan-500 text-xs mr-1"></i> Système</h4><div class="space-y-1 text-xs"><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">whoami / id</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">date / cal</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">uname -a</code><code class="block bg-gray-200 px-1.5 py-0.5 rounded text-gray-700 font-mono">alias / which</code></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirmModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full mx-4 p-6 text-center">
+            <div class="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4"><i class="fas fa-exclamation-triangle text-red-500 text-xl"></i></div>
+            <h3 class="text-lg font-bold text-gray-800 mb-2">Action destructrice</h3>
+            <p class="text-gray-600 text-sm mb-5" id="confirmMsg">Voulez-vous vraiment exécuter cette commande ?</p>
+            <div class="flex gap-3 justify-center">
+                <button id="confirmCancelBtn" class="px-5 py-2 bg-gray-200 hover:bg-gray-300 rounded-xl text-sm font-medium transition-colors">Annuler</button>
+                <button id="confirmOkBtn" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-medium transition-all">Confirmer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="reverseSearch" class="hidden fixed inset-0 z-50 flex items-start justify-center pt-16">
+        <div class="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-xl mx-4 p-3">
+            <div class="flex items-center gap-2 text-sm mb-2">
+                <span class="text-yellow-400 font-bold"><i class="fas fa-search"></i> reverse-i-search</span>
+                <span id="searchActive" class="text-gray-400 text-xs"></span>
+            </div>
+            <div class="flex items-center gap-2 bg-gray-800 rounded-lg px-3 py-2">
+                <span class="text-green-400 text-sm">`</span>
+                <input id="searchInput" type="text" class="bg-transparent outline-none text-white flex-grow text-sm font-mono" placeholder="Rechercher..." autofocus>
+                <span class="text-green-400 text-sm">'</span>
+            </div>
+            <div id="searchResult" class="text-gray-400 text-xs mt-2 font-mono truncate"></div>
+        </div>
+    </div>
+
+    <script>
+        const fileSystem = {
+            '/': { type: 'directory', contents: {
+                'home': { type: 'directory', contents: {
+                    'user': { type: 'directory', contents: {
+                        'documents': { type: 'directory', contents: {
+                            'notes.txt': { type: 'file', content: "Voici quelques notes importantes:\n- Apprendre les commandes de base\n- Pratiquer la navigation dans les répertoires\n- Explorer les redirections\n- Utiliser grep pour rechercher du texte\n- Essayer les pipes | pour chaîner les commandes" },
+                            'projet': { type: 'directory', contents: {
+                                'src': { type: 'directory', contents: {
+                                    'main.py': { type: 'file', content: "#!/usr/bin/env python3\ndef main():\n    print('Hello, world!')\n\nif __name__ == '__main__':\n    main()" },
+                                    'utils.py': { type: 'file', content: "def add(a, b):\n    return a + b\n\ndef multiply(a, b):\n    return a * b" }
+                                } },
+                                'README.md': { type: 'file', content: "# Projet\n\nCeci est un projet exemple.\n\n## Structure\n\n- src/ : code source\n- README.md : documentation" }
+                            } }
+                        } },
+                        'images': { type: 'directory', contents: { 'vacances.jpg': { type: 'file', content: "[Photo - 2.3 MB]" }, 'logo.png': { type: 'file', content: "[Logo - 45 KB]" } } },
+                        'downloads': { type: 'directory', contents: {} },
+                        'hello.sh': { type: 'file', content: "#!/bin/bash\necho 'Hello, world!'" },
+                        '.bashrc': { type: 'file', content: "# Configuration bash\nalias ll='ls -la'\nalias gs='git status'\nexport PATH=$PATH:~/bin" }
+                    } }
+                } },
+                'bin': { type: 'directory', contents: { 'ls': { type: 'file', content: "[Exécutable]" }, 'cat': { type: 'file', content: "[Exécutable]" }, 'echo': { type: 'file', content: "[Exécutable]" } } },
+                'etc': { type: 'directory', contents: {
+                    'passwd': { type: 'file', content: "root:x:0:0:root:/root:/bin/bash\nuser:x:1000:1000:User,,,:/home/user:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin" },
+                    'hostname': { type: 'file', content: "learn-terminal" },
+                    'group': { type: 'file', content: "root:x:0:\nuser:x:1000:\nsudo:x:27:user" }
+                } },
+                'tmp': { type: 'directory', contents: {} },
+                'var': { type: 'directory', contents: { 'log': { type: 'directory', contents: { 'syslog': { type: 'file', content: "Jun 14 10:00:00 kernel: Boot\nJun 14 10:00:01 sshd: Started\nJun 14 10:00:02 systemd: Ready\nJun 14 10:05:00 user: login session opened" } } } } }
+            } }
+        };
+
+        const state = {
+            currentPath: '/home/user',
+            history: [],
+            historyIndex: -1,
+            tutorialMode: false,
+            tutorialStep: 0,
+            completedSteps: new Set(),
+            theme: 'dark',
+            searchResults: [],
+            searchIdx: 0,
+            pendingCommand: null
+        };
+
+        function resolvePath(path) {
+            if (!path) return state.currentPath;
+            if (path.startsWith('/')) return path;
+            if (path === '.' || path === './') return state.currentPath;
+            if (path.startsWith('~')) return '/home/user' + path.slice(1);
+            if (path === '..' || path === '../') {
+                const p = state.currentPath.split('/').filter(Boolean); p.pop(); return '/' + p.join('/');
+            }
+            return state.currentPath.replace(/\/$/, '') + '/' + path;
+        }
+
+        function getCurrentDir() {
+            let cur = fileSystem['/'];
+            for (const p of state.currentPath.split('/').filter(Boolean)) { if (cur.contents && cur.contents[p]) cur = cur.contents[p]; else return null; }
+            return cur;
+        }
+
+        function getFile(path) {
+            let cur = fileSystem['/'];
+            for (const p of resolvePath(path).split('/').filter(Boolean)) { if (cur.contents && cur.contents[p]) cur = cur.contents[p]; else return null; }
+            return cur;
+        }
+
+        function getParent(path) {
+            const parts = resolvePath(path).split('/').filter(Boolean);
+            if (!parts.length) return null;
+            const name = parts.pop();
+            let cur = fileSystem['/'];
+            for (const p of parts) { if (cur.contents && cur.contents[p]) cur = cur.contents[p]; else return null; }
+            return { parent: cur, name };
+        }
+
+        function updatePrompt() {
+            const p = state.currentPath === '/home/user' ? '~' : state.currentPath.replace('/home/user/', '~/');
+            document.querySelector('#prompt-line .text-blue-400').textContent = 'user@learn-terminal:' + p + '$';
+            document.getElementById('promptPath').textContent = p;
+            document.getElementById('headerPath').textContent = p === '~' ? '~' : state.currentPath;
+        }
+
+        const aliases = { ll: 'ls -la', gs: 'git status' };
+
+        const commandList = [
+            'ls','cd','pwd','cat','mkdir','rmdir','touch','rm','cp','mv',
+            'echo','grep','history','which','man','tree','head','tail',
+            'find','sort','wc','clear','help','tutorial',
+            'chmod','date','cal','whoami','id','uname','alias'
+        ];
+
+        function getHelp(cmd) {
+            const h = {
+                ls: 'ls [options] [chemin]\nListe le contenu d\'un répertoire.\nOptions: -a (cachés), -l (détaillé)',
+                cd: 'cd [dossier]\nChange de répertoire. "cd .." recule, "cd ~" ou "cd" va au home.',
+                pwd: 'pwd\nAffiche le chemin absolu du répertoire courant.',
+                cat: 'cat [fichier...]\nAffiche le contenu des fichiers texte.',
+                mkdir: 'mkdir [-p] [dossier...]\nCrée des répertoires. -p crée les parents.',
+                rmdir: 'rmdir [dossier...]\nSupprime des répertoires vides.',
+                touch: 'touch [fichier...]\nCrée un fichier vide ou met à jour sa date.',
+                rm: 'rm [-rf] [fichier...]\nSupprime fichiers/répertoires. -r: récursif, -f: forcer.',
+                cp: 'cp [-r] source destination\nCopie fichiers/répertoires. -r: récursif.',
+                mv: 'mv source destination\nDéplace ou renomme un fichier/dossier.',
+                echo: 'echo [texte]\nAffiche du texte. > redirige, >> ajoute.',
+                grep: 'grep [-inr] motif [fichier...]\nCherche un motif. -i: insensible, -n: numéros, -r: récursif.',
+                history: 'history\nAffiche l\'historique des commandes. Ctrl+R pour chercher.',
+                which: 'which [commande]\nMontre le chemin d\'une commande.',
+                man: 'man [commande]\nAffiche le manuel d\'une commande.',
+                tree: 'tree [chemin]\nAffiche l\'arborescence.',
+                head: 'head [-n N] [fichier]\nAffiche les N premières lignes (défaut: 10).',
+                tail: 'tail [-n N] [fichier]\nAffiche les N dernières lignes (défaut: 10).',
+                find: 'find [chemin] -name [motif]\nCherche des fichiers par nom. Jokers: *, ?',
+                sort: 'sort [fichier]\nTrie les lignes alphabétiquement.',
+                wc: 'wc [-lwc] [fichier]\nCompte lignes (-l), mots (-w), caractères (-c).',
+                clear: 'clear\nEfface le terminal. Raccourci: Ctrl+L.',
+                help: 'help [commande]\nAffiche l\'aide générale ou d\'une commande.',
+                tutorial: 'tutorial\nDémarre le tutoriel interactif.',
+                chmod: 'chmod [mode] [fichier]\nChange les permissions. Mode: 755, 644, u+x, g-w',
+                date: 'date\nAffiche la date et l\'heure simulées.',
+                cal: 'cal\nAffiche le calendrier du mois.',
+                whoami: 'whoami\nAffiche le nom de l\'utilisateur.',
+                id: 'id\nAffiche les infos utilisateur (UID, GID).',
+                uname: 'uname [-a]\nAffiche les infos système.',
+                alias: 'alias\nAffiche les alias définis.'
+            };
+            return h[cmd] || 'Manuel non disponible pour ' + cmd;
+        }
+
+        const commands = {
+            help: function(args) {
+                if (args.length) {
+                    const h = getHelp(args[0]);
+                    return '<div class="text-white"><span class="text-yellow-300 font-bold">' + args[0] + '</span><br><span class="text-gray-300" style="white-space:pre-wrap">' + h + '</span></div>';
+                }
+                const cats = {
+                    'Navigation': ['ls','cd','pwd','tree'],
+                    'Fichiers': ['cat','touch','mkdir','rmdir','rm','cp','mv'],
+                    'Texte': ['echo','grep','head','tail','sort','wc'],
+                    'Système': ['whoami','id','date','cal','uname','alias','which'],
+                    'Aide': ['help','man','history','clear','tutorial','chmod','find']
+                };
+                let html = '<div class="space-y-2"><div class="text-yellow-300 font-bold mb-1">Commandes disponibles (' + commandList.length + '):</div>';
+                for (const cat in cats) {
+                    html += '<div><span class="text-gray-500 text-xs uppercase tracking-wider">' + cat + '</span> <span class="text-gray-300">' + cats[cat].map(function(c) { return '<span class="text-blue-400">' + c + '</span>'; }).join(' ') + '</span></div>';
+                }
+                html += '<div class="text-gray-500 text-xs mt-2">Tapez <span class="text-yellow-400">help [cmd]</span> ou <span class="text-yellow-400">man [cmd]</span> pour les détails.</div></div>';
+                return html;
+            },
+            ls: function(args) {
+                const showAll = args.indexOf('-a') !== -1 || args.indexOf('--all') !== -1;
+                const long = args.indexOf('-l') !== -1;
+                const target = args.filter(function(a) { return a[0] !== '-'; })[0] || '.';
+                const dir = getFile(target);
+                if (!dir || dir.type !== 'directory') return '<span class="text-red-400">ls: ' + target + ': Aucun fichier ou dossier</span>';
+                let entries = Object.entries(dir.contents);
+                if (!showAll) entries = entries.filter(function(e) { return e[0][0] !== '.'; });
+                if (!entries.length) return '<span class="text-gray-500">Répertoire vide</span>';
+                if (long) {
+                    let r = '<div class="space-y-0.5">';
+                    for (let i = 0; i < entries.length; i++) {
+                        const name = entries[i][0], item = entries[i][1];
+                        const perms = item.type === 'directory' ? 'drwxr-xr-x' : '-rw-r--r--';
+                        const size = item.type === 'file' ? String(item.content.length) + 'B' : '4.0K';
+                        r += '<div><span class="text-gray-500">' + perms + ' 1 user user ' + size.padStart(6) + '</span> <span class="' + (item.type === 'directory' ? 'text-blue-400 font-bold' : 'text-gray-200') + '">' + name + (item.type === 'directory' ? '/' : '') + '</span></div>';
+                    }
+                    return r + '</div>';
+                }
+                let r = '<div class="flex flex-wrap gap-x-4 gap-y-0.5">';
+                for (let i = 0; i < entries.length; i++) {
+                    const name = entries[i][0], item = entries[i][1];
+                    if (item.type === 'directory') r += '<div><span class="text-blue-400 font-bold">' + name + '/</span></div>';
+                    else r += '<div><span class="text-' + (name[0] === '.' ? 'gray-500' : 'gray-200') + '">' + name + '</span></div>';
+                }
+                return r + '</div>';
+            },
+            cd: function(args) {
+                if (!args.length || args[0] === '~') { state.currentPath = '/home/user'; updatePrompt(); return ''; }
+                const t = resolvePath(args[0]);
+                const d = getFile(t);
+                if (!d) return '<span class="text-red-400">cd: ' + args[0] + ': Aucun fichier ou dossier</span>';
+                if (d.type !== 'directory') return '<span class="text-red-400">cd: ' + args[0] + ': Pas un répertoire</span>';
+                state.currentPath = t; updatePrompt(); return '';
+            },
+            pwd: function() { return '<span class="text-gray-200">' + state.currentPath + '</span>'; },
+            cat: function(args) {
+                if (!args.length) return '<span class="text-red-400">Usage: cat [fichier...]</span>';
+                let r = '';
+                for (let i = 0; i < args.length; i++) {
+                    const f = getFile(args[i]);
+                    if (!f) r += '<span class="text-red-400">cat: ' + args[i] + ': Fichier introuvable</span>';
+                    else if (f.type !== 'file') r += '<span class="text-red-400">cat: ' + args[i] + ': Est un répertoire</span>';
+                    else r += '<pre class="whitespace-pre-wrap text-gray-200 font-mono text-xs">' + f.content + '</pre>';
+                }
+                return r;
+            },
+            mkdir: function(args) {
+                const hasP = args.indexOf('-p') !== -1;
+                const dirs = args.filter(function(a) { return a !== '-p'; });
+                if (!dirs.length) return '<span class="text-red-400">Usage: mkdir [-p] [dossier...]</span>';
+                let r = '';
+                for (let i = 0; i < dirs.length; i++) {
+                    if (hasP) {
+                        const parts = resolvePath(dirs[i]).split('/').filter(Boolean);
+                        let cur = fileSystem['/'];
+                        for (let j = 0; j < parts.length; j++) {
+                            if (!cur.contents[parts[j]]) cur.contents[parts[j]] = { type: 'directory', contents: {} };
+                            cur = cur.contents[parts[j]];
+                            if (cur.type !== 'directory') { r += '<span class="text-red-400">mkdir: ' + parts[j] + ': Pas un répertoire</span>'; break; }
+                        }
+                    } else {
+                        const cur = getCurrentDir();
+                        if (cur.contents[dirs[i]]) r += '<span class="text-red-400">mkdir: \'' + dirs[i] + '\' existe déjà</span>';
+                        else cur.contents[dirs[i]] = { type: 'directory', contents: {} };
+                    }
+                }
+                return r;
+            },
+            rmdir: function(args) {
+                if (!args.length) return '<span class="text-red-400">Usage: rmdir [dossier...]</span>';
+                let r = '';
+                for (let i = 0; i < args.length; i++) {
+                    const p = getParent(args[i]);
+                    if (!p || !p.parent) r += '<span class="text-red-400">rmdir: ' + args[i] + ': Introuvable</span>';
+                    else if (!p.parent.contents[p.name] || p.parent.contents[p.name].type !== 'directory') r += '<span class="text-red-400">rmdir: ' + args[i] + ': Pas un répertoire</span>';
+                    else if (Object.keys(p.parent.contents[p.name].contents).length) r += '<span class="text-red-400">rmdir: ' + args[i] + ': Non vide</span>';
+                    else delete p.parent.contents[p.name];
+                }
+                return r;
+            },
+            touch: function(args) {
+                if (!args.length) return '<span class="text-red-400">Usage: touch [fichier...]</span>';
+                let r = '';
+                for (let i = 0; i < args.length; i++) {
+                    const p = getParent(args[i]);
+                    if (!p || !p.parent) r += '<span class="text-red-400">touch: ' + args[i] + ': Chemin invalide</span>';
+                    else {
+                        const e = p.parent.contents[p.name];
+                        p.parent.contents[p.name] = { type: 'file', content: (e && e.type === 'file') ? e.content : '' };
+                    }
+                }
+                return r;
+            },
+            rm: function(args) {
+                const rec = args.indexOf('-r') !== -1 || args.indexOf('-rf') !== -1 || args.indexOf('-fr') !== -1;
+                const force = args.indexOf('-f') !== -1 || args.indexOf('-rf') !== -1 || args.indexOf('-fr') !== -1;
+                const targets = args.filter(function(a) { return a[0] !== '-'; });
+                if (!targets.length) return '<span class="text-red-400">Usage: rm [-rf] [fichier...]</span>';
+                let r = '';
+                for (let i = 0; i < targets.length; i++) {
+                    const p = getParent(targets[i]);
+                    if (!p || !p.parent || !p.parent.contents[p.name]) { if (!force) r += '<span class="text-red-400">rm: ' + targets[i] + ': Introuvable</span>'; }
+                    else if (p.parent.contents[p.name].type === 'directory' && !rec) r += '<span class="text-red-400">rm: ' + targets[i] + ': Est un répertoire (utilisez -r)</span>';
+                    else delete p.parent.contents[p.name];
+                }
+                return r;
+            },
+            cp: function(args) {
+                const rec = args.indexOf('-r') !== -1;
+                const pos = args.filter(function(a) { return a[0] !== '-'; });
+                if (pos.length < 2) return '<span class="text-red-400">Usage: cp [-r] source destination</span>';
+                const src = getFile(pos[0]), destP = getParent(pos[1]);
+                if (!src) return '<span class="text-red-400">cp: ' + pos[0] + ': Introuvable</span>';
+                if (src.type === 'directory' && !rec) return '<span class="text-red-400">cp: omission du répertoire \'' + pos[0] + '\'</span>';
+                if (!destP || !destP.parent) return '<span class="text-red-400">cp: destination invalide</span>';
+                var clone = JSON.parse(JSON.stringify(src));
+                if (destP.parent.contents[destP.name] && destP.parent.contents[destP.name].type === 'directory') {
+                    destP.parent.contents[destP.name].contents[pos[0].split('/').pop()] = clone;
+                } else destP.parent.contents[destP.name] = clone;
+                return '';
+            },
+            mv: function(args) {
+                const pos = args.filter(function(a) { return a[0] !== '-'; });
+                if (pos.length < 2) return '<span class="text-red-400">Usage: mv source destination</span>';
+                const srcP = getParent(pos[0]), destP = getParent(pos[1]);
+                if (!srcP || !srcP.parent || !srcP.parent.contents[srcP.name]) return '<span class="text-red-400">mv: ' + pos[0] + ': Introuvable</span>';
+                if (!destP || !destP.parent) return '<span class="text-red-400">mv: destination invalide</span>';
+                const file = srcP.parent.contents[srcP.name];
+                delete srcP.parent.contents[srcP.name];
+                if (destP.parent.contents[destP.name] && destP.parent.contents[destP.name].type === 'directory') {
+                    destP.parent.contents[destP.name].contents[srcP.name] = file;
+                } else destP.parent.contents[destP.name] = file;
+                return '';
+            },
+            echo: function(args) {
+                if (!args.length) return '';
+                const text = args.join(' ');
+                const m = text.match(/^(.+?)\s*(>>?)\s*(.+)$/s);
+                if (m) {
+                    const content = m[1].trim(), op = m[2], fp = m[3].trim();
+                    const p = getParent(fp);
+                    if (!p || !p.parent) return '<span class="text-red-400">Erreur: chemin invalide</span>';
+                    if (op === '>') p.parent.contents[p.name] = { type: 'file', content: content + '\n' };
+                    else {
+                        if (p.parent.contents[p.name] && p.parent.contents[p.name].type === 'file') p.parent.contents[p.name].content += content + '\n';
+                        else p.parent.contents[p.name] = { type: 'file', content: content + '\n' };
+                    }
+                    return '';
+                }
+                return '<span class="text-gray-200">' + text + '</span>';
+            },
+            grep: function(args) {
+                const ic = args.indexOf('-i') !== -1, sn = args.indexOf('-n') !== -1, rec = args.indexOf('-r') !== -1;
+                const pos = args.filter(function(a) { return a[0] !== '-'; });
+                if (!pos.length) return '<span class="text-red-400">Usage: grep [-inr] motif [fichier...]</span>';
+                const pattern = pos[0], files = pos.slice(1);
+                const flag = ic ? 'gi' : 'g';
+                let result = '';
+                function searchFile(file, fp) {
+                    if (file.type !== 'file') return;
+                    const lines = file.content.split('\n');
+                    for (let i = 0; i < lines.length; i++) {
+                        try {
+                            if (lines[i].match(new RegExp(pattern, flag))) {
+                                const prefix = (files.length > 1 || rec) ? '<span class="text-purple-400">' + fp + ':</span>' : '';
+                                const num = sn ? '<span class="text-yellow-400">' + (i+1) + ':</span>' : '';
+                                result += '<div>' + prefix + num + '<span class="text-gray-200">' + lines[i] + '</span></div>';
+                            }
+                        } catch(e) {}
+                    }
+                }
+                function searchDir(dir, base) {
+                    for (const n in dir.contents) {
+                        const item = dir.contents[n];
+                        const fp = base + '/' + n;
+                        if (item.type === 'file') searchFile(item, fp);
+                        else if (item.type === 'directory' && rec) searchDir(item, fp);
+                    }
+                }
+                if (files.length) {
+                    for (let i = 0; i < files.length; i++) {
+                        const f = getFile(files[i]);
+                        if (f && f.type === 'file') searchFile(f, files[i]);
+                        else if (f && f.type === 'directory' && rec) searchDir(f, files[i]);
+                        else if (!f) result += '<span class="text-red-400">grep: ' + files[i] + ': Introuvable</span>';
+                    }
+                } else { const d = getCurrentDir(); if (d) searchDir(d, state.currentPath); }
+                return result || '<span class="text-gray-500">Aucun résultat pour \'' + pattern + '\'</span>';
+            },
+            history: function() {
+                if (!state.history.length) return '<span class="text-gray-500">Historique vide</span>';
+                let r = '<div class="space-y-0.5">';
+                for (let i = state.history.length - 1; i >= 0; i--) r += '<div><span class="text-gray-500">' + (state.history.length - i) + '</span>  <span class="text-gray-200">' + state.history[i] + '</span></div>';
+                return r + '</div>';
+            },
+            which: function(args) {
+                if (!args.length) return '<span class="text-red-400">Usage: which [commande]</span>';
+                return commandList.indexOf(args[0]) !== -1 ? '<span class="text-gray-200">/bin/' + args[0] + '</span>' : '<span class="text-red-400">' + args[0] + ' introuvable</span>';
+            },
+            man: function(args) {
+                if (!args.length) return '<span class="text-red-400">Usage: man [commande]</span>';
+                const h = getHelp(args[0]);
+                const lines = h.split('\n');
+                let html = '<div class="border border-gray-700 bg-gray-850 rounded-xl p-4"><div class="text-center text-yellow-300 font-bold mb-3 text-sm uppercase tracking-wider">' + args[0] + '(1) - manuel</div>';
+                for (let i = 0; i < lines.length; i++) {
+                    html += '<div class="' + (lines[i].indexOf('Options:') === 0 ? 'text-gray-400 ml-2 text-xs' : 'text-gray-200') + '">' + lines[i] + '</div>';
+                }
+                return html + '</div>';
+            },
+            tree: function(args) {
+                const target = args.filter(function(a) { return a[0] !== '-'; })[0] || '.';
+                const dir = getFile(target);
+                if (!dir || dir.type !== 'directory') return '<span class="text-red-400">tree: ' + target + ': Introuvable</span>';
+                let r = '<span class="text-gray-300 font-bold">' + resolvePath(target) + '</span>\n';
+                function render(node, prefix) {
+                    const entries = Object.entries(node.contents).filter(function(e) { return e[0][0] !== '.'; });
+                    for (let i = 0; i < entries.length; i++) {
+                        const name = entries[i][0], item = entries[i][1];
+                        const last = i === entries.length - 1;
+                        r += '<div>' + prefix + (last ? '└── ' : '├── ') + '<span class="' + (item.type === 'directory' ? 'text-blue-400 font-bold' : 'text-gray-300') + '">' + name + (item.type === 'directory' ? '/' : '') + '</span></div>';
+                        if (item.type === 'directory') render(item, prefix + (last ? '    ' : '│   '));
+                    }
+                }
+                render(dir, '');
+                return r;
+            },
+            head: function(args) {
+                let n = 10;
+                const ni = args.indexOf('-n');
+                if (ni !== -1 && ni+1 < args.length) n = parseInt(args[ni+1]) || 10;
+                const files = args.filter(function(a,i) { return a[0] !== '-' && (i === 0 || args[i-1] !== '-n'); });
+                if (!files.length) return '<span class="text-red-400">Usage: head [-n N] [fichier]</span>';
+                const file = getFile(files[0]);
+                if (!file) return '<span class="text-red-400">head: ' + files[0] + ': Introuvable</span>';
+                if (file.type !== 'file') return '<span class="text-red-400">head: ' + files[0] + ': Est un répertoire</span>';
+                return '<pre class="whitespace-pre-wrap text-gray-200 font-mono text-xs">' + file.content.split('\n').slice(0, n).join('\n') + '</pre>';
+            },
+            tail: function(args) {
+                let n = 10;
+                const ni = args.indexOf('-n');
+                if (ni !== -1 && ni+1 < args.length) n = parseInt(args[ni+1]) || 10;
+                const files = args.filter(function(a,i) { return a[0] !== '-' && (i === 0 || args[i-1] !== '-n'); });
+                if (!files.length) return '<span class="text-red-400">Usage: tail [-n N] [fichier]</span>';
+                const file = getFile(files[0]);
+                if (!file) return '<span class="text-red-400">tail: ' + files[0] + ': Introuvable</span>';
+                if (file.type !== 'file') return '<span class="text-red-400">tail: ' + files[0] + ': Est un répertoire</span>';
+                return '<pre class="whitespace-pre-wrap text-gray-200 font-mono text-xs">' + file.content.split('\n').slice(-n).join('\n') + '</pre>';
+            },
+            find: function(args) {
+                const ni = args.indexOf('-name');
+                if (ni === -1 || ni+1 >= args.length) return '<span class="text-red-400">Usage: find [chemin] -name [motif]</span>';
+                const pattern = args[ni+1], sp = (args[0] && args[0][0] !== '-') ? args[0] : '.';
+                const dir = getFile(sp);
+                if (!dir || dir.type !== 'directory') return '<span class="text-red-400">find: ' + sp + ': Introuvable</span>';
+                const re = new RegExp('^' + pattern.replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+                let r = '';
+                function walk(node, base) {
+                    for (const n in node.contents) {
+                        const item = node.contents[n];
+                        const fp = base + '/' + n;
+                        if (re.test(n)) r += '<div class="text-gray-200">' + fp + '</div>';
+                        if (item.type === 'directory') walk(item, fp);
+                    }
+                }
+                walk(dir, resolvePath(sp).replace(/\/$/, ''));
+                return r || '<span class="text-gray-500">Aucun résultat</span>';
+            },
+            sort: function(args) {
+                const files = args.filter(function(a) { return a[0] !== '-'; });
+                if (!files.length) return '<span class="text-red-400">Usage: sort [fichier]</span>';
+                const file = getFile(files[0]);
+                if (!file || file.type !== 'file') return '<span class="text-red-400">sort: ' + files[0] + ': Introuvable</span>';
+                return '<pre class="whitespace-pre-wrap text-gray-200 font-mono text-xs">' + file.content.split('\n').sort().join('\n') + '</pre>';
+            },
+            wc: function(args) {
+                const cl = args.indexOf('-w') === -1 && args.indexOf('-c') === -1;
+                const cw = args.indexOf('-l') === -1 && args.indexOf('-c') === -1;
+                const cc = args.indexOf('-l') === -1 && args.indexOf('-w') === -1;
+                const files = args.filter(function(a) { return a[0] !== '-'; });
+                if (!files.length) return '<span class="text-red-400">Usage: wc [-lwc] [fichier]</span>';
+                const file = getFile(files[0]);
+                if (!file || file.type !== 'file') return '<span class="text-red-400">wc: ' + files[0] + ': Introuvable</span>';
+                const lines = file.content.split('\n'), words = file.content.split(/\s+/).filter(Boolean), chars = file.content.length;
+                const p = []; if (cl) p.push(lines.length); if (cw) p.push(words.length); if (cc) p.push(chars);
+                return '<span class="text-gray-200">' + p.join('  ') + ' ' + files[0] + '</span>';
+            },
+            chmod: function(args) {
+                if (args.length < 2) return '<span class="text-red-400">Usage: chmod [mode] [fichier]</span>';
+                const mode = args[0], target = args[1];
+                const file = getFile(target);
+                if (!file) return '<span class="text-red-400">chmod: ' + target + ': Introuvable</span>';
+                const sim = { '755': ' (rwxr-xr-x)', '644': ' (rw-r--r--)', '700': ' (rwx------)', '600': ' (rw-------)' };
+                return '<span class="text-gray-400">Permissions de \'' + target + '\' changées à ' + mode + (sim[mode] || '') + '</span>';
+            },
+            date: function() {
+                const d = new Date(2026, 5, 15, 14, 30, 0);
+                const days = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+                const months = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+                return '<span class="text-gray-200">' + days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0') + ' CEST</span>';
+            },
+            cal: function() {
+                const y = 2026, m = 5;
+                const first = new Date(y, m, 1).getDay();
+                const dim = new Date(y, m + 1, 0).getDate();
+                const months = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+                let r = '<div class="text-center"><span class="text-gray-300 font-bold">' + months[m] + ' ' + y + '</span>\n<div class="text-gray-500">di lu ma me je ve sa</div><div class="text-gray-200">';
+                let day = 1;
+                for (let w = 0; w < 6; w++) {
+                    r += '<div class="flex gap-2 justify-center">';
+                    for (let d = 0; d < 7; d++) {
+                        if ((w === 0 && d < first) || day > dim) { r += '<span class="w-6 text-center text-gray-600">·</span>'; }
+                        else { r += '<span class="w-6 text-center' + (d === 0 || d === 6 ? ' text-red-400' : '') + '">' + String(day).padStart(2) + '</span>'; day++; }
+                    }
+                    r += '</div>';
+                    if (day > dim) break;
+                }
+                return r + '</div></div>';
+            },
+            whoami: function() { return '<span class="text-gray-200">user</span>'; },
+            id: function() { return '<span class="text-gray-200">uid=1000(user) gid=1000(user) groupes=1000(user),27(sudo)</span>'; },
+            uname: function(args) {
+                return args.indexOf('-a') !== -1 ? '<span class="text-gray-200">Linux learn-terminal 6.8.0-arch3-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux</span>' : '<span class="text-gray-200">Linux</span>';
+            },
+            alias: function() {
+                const entries = Object.entries(aliases);
+                if (!entries.length) return '<span class="text-gray-500">Aucun alias défini</span>';
+                return entries.map(function(e) { return '<span class="text-gray-200">alias ' + e[0] + '=\'' + e[1] + '\'</span>'; }).join('\n');
+            },
+            clear: function() { document.getElementById('output').innerHTML = ''; return ''; },
+            tutorial: function() {
+                state.tutorialMode = true; state.tutorialStep = 0; state.completedSteps = new Set();
+                startTutorial(); updateLessonList(); return '';
+            }
+        };
+
+        function executePipedCommand(fullCmd) {
+            const parts = fullCmd.split('|').map(function(s) { return s.trim(); }).filter(Boolean);
+            if (parts.length <= 1) return executeSingleCommand(fullCmd);
+            let pipedData = '';
+            for (let i = 0; i < parts.length; i++) {
+                const result = executeSingleCommand(parts[i], pipedData, i > 0);
+                pipedData = result || '';
+            }
+            return pipedData;
+        }
+
+        function executeSingleCommand(cmdStr, pipeInput, isPiped) {
+            cmdStr = cmdStr.trim();
+            if (!cmdStr) return '';
+            const parts = cmdStr.split(/\s+/);
+            const cmd = parts[0].toLowerCase();
+            const args = parts.slice(1);
+            const expanded = aliases[cmd];
+            const actualCmd = expanded ? expanded.split(/\s+/).concat(args) : parts;
+            const finalCmd = actualCmd[0].toLowerCase();
+            const finalArgs = actualCmd.slice(1);
+
+            if (!commands[finalCmd]) return isPiped ? '' : '<span class="text-red-400">' + finalCmd + ': commande introuvable</span>';
+
+            if (isPiped && pipeInput && ['grep','sort','wc','head','tail','cat'].indexOf(finalCmd) !== -1) {
+                const p = getParent('/tmp/.pipe_input');
+                if (p && p.parent) p.parent.contents[p.name] = { type: 'file', content: pipeInput };
+                const result = commands[finalCmd](finalArgs.length ? finalArgs : ['.pipe_input']);
+                if (p && p.parent) delete p.parent.contents[p.name];
+                return result;
+            }
+
+            const result = commands[finalCmd](finalArgs);
+            if (isPiped) {
+                var d = document.createElement('div'); d.innerHTML = result;
+                return d.textContent || d.innerText || '';
+            }
+            return result;
+        }
+
+        function executeCommand(cmd) {
+            cmd = cmd.trim();
+            if (!cmd) return '';
+            const firstWord = cmd.split(/\s+/)[0].toLowerCase();
+            if (firstWord === 'rm' && (cmd.indexOf('-rf') !== -1 || cmd.indexOf('-fr') !== -1)) {
+                state.pendingCommand = cmd;
+                document.getElementById('confirmMsg').textContent = 'Voulez-vous vraiment exécuter "' + cmd + '" ? Cette action est irréversible !';
+                document.getElementById('confirmModal').classList.remove('hidden');
+                return '<span class="text-yellow-400">⚠️ Confirmez la suppression dans la boîte de dialogue.</span>';
+            }
+            if (cmd.indexOf('|') !== -1) return executePipedCommand(cmd);
+            const parts = cmd.split(/\s+/);
+            const c = parts[0].toLowerCase();
+            const a = parts.slice(1);
+            const expanded = aliases[c];
+            if (expanded) {
+                const eParts = expanded.split(/\s+/);
+                return commands[eParts[0]] ? commands[eParts[0]](eParts.slice(1).concat(a)) : '<span class="text-red-400">' + c + ': commande introuvable</span>';
+            }
+            return commands[c] ? commands[c](a) : '<span class="text-red-400">' + c + ': commande introuvable. Tapez help.</span>';
+        }
+
+        const tutorials = [
+            { title: "Bienvenue!",
+              content: '<p>Commençons par voir où nous sommes.</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">pwd</div>',
+              expectedCommand: "pwd", feedback: "'pwd' = Present Working Directory." },
+            { title: "Explorer les fichiers",
+              content: '<p>Listons les fichiers.</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">ls</div>',
+              expectedCommand: "ls", feedback: "'ls' liste les fichiers et dossiers." },
+            { title: "Navigation cd",
+              content: '<p>Allons dans documents/:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cd documents</div>',
+              expectedCommand: "cd documents", feedback: "Vous êtes dans documents/." },
+            { title: "Lire un fichier",
+              content: '<p>Lisons notes.txt:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cat notes.txt</div>',
+              expectedCommand: "cat notes.txt", feedback: "'cat' affiche le contenu des fichiers." },
+            { title: "Créer un dossier",
+              content: '<p>Créez exercices:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">mkdir exercices</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">ls</div>',
+              expectedCommand: "mkdir exercices", nextCommand: "ls", feedback: "Répertoire créé!" },
+            { title: "Créer un fichier",
+              content: '<p>Allez dans exercices et créez readme.txt:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cd exercices</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">touch readme.txt</div>',
+              expectedCommand: "cd exercices", nextCommand: "touch readme.txt", feedback: "Fichier créé!" },
+            { title: "Redirection echo >",
+              content: '<p>Écrivez dans un fichier:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">echo Bonjour tout le monde > hello.txt</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cat hello.txt</div>',
+              expectedCommand: "echo Bonjour tout le monde > hello.txt", nextCommand: "cat hello.txt", feedback: "Redirection réussie!" },
+            { title: "Recherche grep",
+              content: '<p>Retour aux documents, cherchez "grep":</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cd /home/user/documents</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">grep grep notes.txt</div>',
+              expectedCommand: "cd /home/user/documents", nextCommand: "grep grep notes.txt", feedback: "'grep' a trouvé les occurrences!" },
+            { title: "Supprimer rm",
+              content: '<p>Retour au home, supprimez hello.sh:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cd ~</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">rm hello.sh</div>',
+              expectedCommand: "cd ~", nextCommand: "rm hello.sh", feedback: "Supprimé! Attention avec rm." },
+            { title: "Copier et déplacer",
+              content: '<p>Copiez notes.txt dans downloads, renommez-le:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">cp documents/notes.txt downloads/</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">mv downloads/notes.txt downloads/infos.txt</div>',
+              expectedCommand: "cp documents/notes.txt downloads/", nextCommand: "mv downloads/notes.txt downloads/infos.txt", feedback: "Copié et renommé!" },
+            { title: "head et tail",
+              content: '<p>3 premières puis 2 dernières lignes:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">head -n 3 documents/notes.txt</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">tail -n 2 documents/notes.txt</div>',
+              expectedCommand: "head -n 3 documents/notes.txt", nextCommand: "tail -n 2 documents/notes.txt", feedback: "head/tail: très utiles!" },
+            { title: "Trier et compter",
+              content: '<p>Triez passwd puis comptez ses lignes:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">sort /etc/passwd</div><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">wc -l /etc/passwd</div>',
+              expectedCommand: "sort /etc/passwd", nextCommand: "wc -l /etc/passwd", feedback: "sort trie, wc compte!" },
+            { title: "Les pipes |",
+              content: '<p>Comptez les lignes contenant "root":</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">grep root /etc/passwd | wc -l</div>',
+              expectedCommand: "grep root /etc/passwd | wc -l", feedback: "Le pipe | enchaîne les commandes!" },
+            { title: "Arborescence tree",
+              content: '<p>Visualisez le projet:</p><div class="bg-gray-800 text-yellow-300 p-2 rounded-lg my-2 font-mono text-sm">tree documents/projet</div>',
+              expectedCommand: "tree documents/projet", feedback: "tree: belle vue arborescente!" },
+            { title: "Félicitations!",
+              content: '<div class="text-center space-y-3"><div class="text-4xl">🎉</div><p class="font-bold text-lg">Tutoriel terminé!</p><p>Vous maîtrisez les bases du terminal Linux.</p><div class="bg-gray-50 rounded-xl p-4 text-left text-sm"><p class="font-semibold mb-2">Rappel:</p><div class="grid grid-cols-2 gap-1 text-xs">' + ['pwd','ls','cd','cat','mkdir','touch','echo >','grep','rm','cp','mv','head','tail','sort','wc','| pipes','tree','chmod'].map(function(c) { return '<code class="bg-gray-200 px-1.5 py-0.5 rounded text-gray-700">' + c + '</code>'; }).join('') + '</div></div><p class="text-gray-500 text-sm">Explorez avec <code class="bg-gray-200 px-1.5 rounded">help</code>!</p></div>',
+              feedback: "Tutoriel terminé!", isFinale: true }
+        ];
+
+        function startTutorial() {
+            const panel = document.getElementById('lesson-panel');
+            const t = tutorials[state.tutorialStep];
+            const total = tutorials.length;
+            const pct = Math.round((state.tutorialStep / (total - 1)) * 100);
+            panel.innerHTML =
+                '<div class="flex items-center justify-between mb-2"><h3 class="font-bold text-gray-800 text-base">' + t.title + '</h3><span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-lg font-medium">' + (state.tutorialStep+1) + '/' + total + '</span></div>' +
+                '<div class="w-full bg-gray-200 rounded-full h-1.5 mb-3"><div class="bg-gradient-to-r from-blue-500 to-blue-600 h-1.5 rounded-full transition-all duration-500" style="width:' + pct + '%"></div></div>' +
+                '<div class="text-gray-700 space-y-2">' + t.content + '</div>' +
+                '<div class="flex gap-2 mt-4">' +
+                (state.tutorialStep > 0 ? '<button id="tutPrevBtn" class="text-sm px-3 py-1.5 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors flex items-center gap-1"><i class="fas fa-chevron-left text-xs"></i> Précédent</button>' : '') +
+                (!t.isFinale ? '<button id="tutSkipBtn" class="text-sm px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-700 rounded-lg transition-colors flex items-center gap-1">Passer <i class="fas fa-forward text-xs"></i></button>' : '') +
+                '</div>' +
+                (t.isFinale ? '<div class="mt-3 bg-green-50 border border-green-200 rounded-xl p-3 text-center"><span class="text-green-700 font-medium">✅ Terminé! Explorez avec <code class="bg-green-100 px-1.5 rounded">help</code>.</span></div>' : '');
+            const btn = document.getElementById('tutorialBtn');
+            btn.className = 'bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-all shadow-lg shadow-green-600/25';
+            const badge = document.getElementById('progressBadge');
+            badge.className = 'text-[11px] bg-blue-600/30 text-blue-300 px-2 py-0.5 rounded-lg font-medium';
+            badge.textContent = (state.tutorialStep+1) + '/' + total;
+            var prevBtn = document.getElementById('tutPrevBtn');
+            if (prevBtn) prevBtn.onclick = function() { if (state.tutorialStep > 0) { state.tutorialStep--; startTutorial(); updateLessonList(); } };
+            var skipBtn = document.getElementById('tutSkipBtn');
+            if (skipBtn) skipBtn.onclick = function() {
+                state.completedSteps.add(state.tutorialStep);
+                if (state.tutorialStep < tutorials.length-1) { state.tutorialStep++; startTutorial(); updateLessonList(); }
+                else endTutorial();
+            };
+            updateLessonList();
+        }
+
+        function checkTutorialCommand(cmd) {
+            if (!state.tutorialMode) return;
+            const t = tutorials[state.tutorialStep];
+            if (t.isFinale) return;
+            if (cmd === t.expectedCommand) {
+                setTimeout(function() {
+                    addOutput('<div class="mt-2 mb-3 bg-green-900/70 text-green-300 p-3 rounded-xl border border-green-700/50 output-line"><i class="fas fa-check-circle mr-2 text-green-400"></i> ' + t.feedback + '</div>');
+                    state.completedSteps.add(state.tutorialStep);
+                    if (!t.nextCommand) nextTutorialStep();
+                }, 300);
+            } else if (t.nextCommand && cmd === t.nextCommand) {
+                setTimeout(function() {
+                    addOutput('<div class="mt-2 mb-3 bg-green-900/70 text-green-300 p-3 rounded-xl border border-green-700/50 output-line"><i class="fas fa-check-circle mr-2 text-green-400"></i> ' + t.feedback + '</div>');
+                    state.completedSteps.add(state.tutorialStep);
+                    nextTutorialStep();
+                }, 300);
+            }
+        }
+
+        function nextTutorialStep() {
+            if (state.tutorialStep < tutorials.length - 1) { state.tutorialStep++; startTutorial(); updateLessonList(); }
+            else endTutorial();
+        }
+
+        function endTutorial() {
+            state.tutorialMode = false;
+            document.getElementById('tutorialBtn').className = 'bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-all hover:shadow-lg hover:shadow-blue-600/25';
+            document.getElementById('progressBadge').className = 'hidden';
+            updateLessonList();
+        }
+
+        function updateLessonList() {
+            const c = document.getElementById('lessonList');
+            if (!state.tutorialMode && state.completedSteps.size === 0) { c.innerHTML = ''; return; }
+            let h = '<h4 class="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-2">Progression</h4>';
+            for (let i = 0; i < tutorials.length; i++) {
+                const active = state.tutorialMode && state.tutorialStep === i;
+                const done = state.completedSteps.has(i);
+                let cls, icon;
+                if (done) { cls = 'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs bg-green-50 text-green-700'; icon = '<i class="fas fa-check-circle text-green-500 text-xs"></i>'; }
+                else if (active) { cls = 'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs bg-amber-50 text-amber-700 border border-amber-200'; icon = '<i class="fas fa-play-circle text-amber-500 text-xs"></i>'; }
+                else { cls = 'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-gray-400'; icon = '<i class="far fa-circle text-xs"></i>'; }
+                h += '<div class="' + cls + '">' + icon + '<span class="truncate">' + tutorials[i].title + '</span></div>';
+            }
+            c.innerHTML = h;
+        }
+
+        function addOutput(html) {
+            const out = document.getElementById('output');
+            out.insertAdjacentHTML('beforeend', '<div class="output-line">' + html + '</div>');
+            const term = document.getElementById('terminal');
+            term.scrollTop = term.scrollHeight;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const commandInput = document.getElementById('command-input');
+            const terminal = document.getElementById('terminal');
+            const themeDropdown = document.getElementById('themeDropdown');
+            const themeMenu = document.getElementById('themeMenu');
+
+            commandInput.focus();
+            terminal.addEventListener('click', function() { commandInput.focus(); });
+
+            commandInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const command = this.textContent.trim();
+                    this.innerHTML = '';
+                    this.focus();
+                    if (command) {
+                        state.history.unshift(command);
+                        state.historyIndex = -1;
+                        if (state.history.length > 200) state.history.pop();
+                        addOutput('<div class="mb-1"><span class="text-blue-400 font-medium">user@learn-terminal:' + (state.currentPath === '/home/user' ? '~' : state.currentPath.replace('/home/user/', '~/')) + '$</span> <span class="text-white">' + command.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span></div>');
+                        var result = executeCommand(command);
+                        if (result) addOutput(result);
+                        checkTutorialCommand(command);
+                    }
+                    terminal.scrollTop = terminal.scrollHeight;
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (state.history.length > 0) {
+                        state.historyIndex = Math.min(state.historyIndex + 1, state.history.length - 1);
+                        this.textContent = state.history[state.historyIndex];
+                        moveCursorToEnd(this);
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (state.historyIndex > 0) { state.historyIndex--; this.textContent = state.history[state.historyIndex]; }
+                    else if (state.historyIndex === 0) { state.historyIndex = -1; this.textContent = ''; }
+                    moveCursorToEnd(this);
+                } else if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const text = this.textContent;
+                    const parts = text.split(/\s+/);
+                    const isFirst = parts.length === 1 && text.indexOf(' ') === -1;
+                    const prefix = isFirst ? '' : parts[parts.length-1];
+                    const source = isFirst ? commandList : Object.keys(getCurrentDir() ? getCurrentDir().contents : {});
+                    const matches = source.filter(function(s) { return s.indexOf(prefix) === 0; });
+                    if (matches.length === 1) {
+                        if (isFirst) this.textContent = matches[0] + ' ';
+                        else {
+                            const ls = text.lastIndexOf(' ');
+                            this.textContent = text.substring(0, ls+1) + matches[0] + ' ';
+                        }
+                        moveCursorToEnd(this);
+                    } else if (matches.length > 1) {
+                        addOutput('<div class="text-gray-500 text-xs">' + matches.join('  ') + '</div>');
+                    }
+                } else if (e.key === 'l' && e.ctrlKey) {
+                    e.preventDefault();
+                    document.getElementById('output').innerHTML = '';
+                } else if (e.key === 'c' && e.ctrlKey) {
+                    e.preventDefault();
+                    addOutput('<span class="text-gray-500">^C</span>');
+                    this.textContent = '';
+                } else if (e.key === 'r' && e.ctrlKey) {
+                    e.preventDefault();
+                    startReverseSearch();
+                }
+            });
+
+            function moveCursorToEnd(el) {
+                const sel = window.getSelection();
+                const r = document.createRange();
+                r.selectNodeContents(el); r.collapse(false);
+                sel.removeAllRanges(); sel.addRange(r);
+            }
+
+            commandInput.addEventListener('keypress', function(e) { if (e.key === 'Enter') e.preventDefault(); });
+
+            var searchTimeout = null;
+            function startReverseSearch() {
+                const overlay = document.getElementById('reverseSearch');
+                const input = document.getElementById('searchInput');
+                const result = document.getElementById('searchResult');
+                const active = document.getElementById('searchActive');
+                overlay.classList.remove('hidden');
+                input.value = '';
+                result.textContent = '';
+                state.searchResults = [];
+                state.searchIdx = 0;
+                input.focus();
+                function doSearch() {
+                    const q = input.value.toLowerCase();
+                    if (!q) { result.textContent = ''; active.textContent = ''; return; }
+                    state.searchResults = state.history.filter(function(c) { return c.toLowerCase().indexOf(q) !== -1; });
+                    state.searchIdx = 0;
+                    if (state.searchResults.length) {
+                        active.textContent = (state.searchIdx+1) + '/' + state.searchResults.length;
+                        result.textContent = state.searchResults[0];
+                    } else {
+                        active.textContent = '0';
+                        result.textContent = '(aucun résultat)';
+                    }
+                }
+                input.addEventListener('keydown', function(ev) {
+                    if (ev.key === 'Escape') { overlay.classList.add('hidden'); commandInput.focus(); }
+                    else if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        if (state.searchResults.length) {
+                            commandInput.textContent = state.searchResults[state.searchIdx];
+                            overlay.classList.add('hidden');
+                            commandInput.focus();
+                            moveCursorToEnd(commandInput);
+                        }
+                    } else if (ev.key === 'r' && ev.ctrlKey) {
+                        ev.preventDefault();
+                        if (state.searchResults.length) {
+                            state.searchIdx = (state.searchIdx + 1) % state.searchResults.length;
+                            active.textContent = (state.searchIdx+1) + '/' + state.searchResults.length;
+                            result.textContent = state.searchResults[state.searchIdx];
+                        }
+                    } else {
+                        clearTimeout(searchTimeout);
+                        searchTimeout = setTimeout(doSearch, 100);
+                    }
+                });
+            }
+
+            // Theme
+            themeDropdown.addEventListener('click', function(e) { e.stopPropagation(); themeMenu.classList.toggle('hidden'); });
+            document.addEventListener('click', function() { themeMenu.classList.add('hidden'); });
+            document.querySelectorAll('.theme-option').forEach(function(opt) {
+                opt.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    applyTheme(this.getAttribute('data-theme'));
+                    themeMenu.classList.add('hidden');
+                });
+            });
+
+            function applyTheme(theme) {
+                state.theme = theme;
+                const els = {
+                    terminal: document.getElementById('terminal'),
+                    terminalHeader: document.getElementById('terminalHeader'),
+                    lessonHeader: document.getElementById('lessonHeader'),
+                    appHeader: document.getElementById('appHeader'),
+                    lessonPanel: document.getElementById('lesson-panel'),
+                    body: document.body
+                };
+                els.terminal.className = els.terminal.className.replace(/bg-\S+|text-\S+/g, '').trim();
+                els.terminalHeader.className = els.terminalHeader.className.replace(/bg-\S+/g, '').trim();
+                els.lessonHeader.className = els.lessonHeader.className.replace(/bg-\S+/g, '').trim();
+                els.appHeader.className = els.appHeader.className.replace(/bg-\S+|shadow-\S+/g, '').trim();
+                els.lessonPanel.className = els.lessonPanel.className.replace(/bg-\S+|text-\S+/g, '').trim();
+                els.body.className = els.body.className.replace(/bg-\S+|from-\S+|to-\S+/g, '').trim();
+                switch (theme) {
+                    case 'dark':
+                        els.terminal.className = 'bg-gray-900 text-green-400 p-3 flex-grow terminal-text custom-scrollbar rounded-b-xl overflow-y-auto h-full relative text-sm leading-relaxed';
+                        els.terminalHeader.className = 'bg-gray-800 text-gray-200 px-3 py-2 rounded-t-xl flex justify-between items-center select-none';
+                        els.lessonHeader.className = 'bg-gray-800 text-white px-4 py-2.5 rounded-t-xl flex justify-between items-center';
+                        els.appHeader.className = 'bg-gray-900 text-white shadow-lg p-4';
+                        els.lessonPanel.className = 'bg-white p-4 flex-grow rounded-b-xl overflow-y-auto custom-scrollbar shadow-inner text-sm leading-relaxed';
+                        els.body.className = 'bg-gradient-to-br from-gray-100 to-gray-200 h-full flex flex-col';
+                        break;
+                    case 'light':
+                        els.terminal.className = 'bg-white text-gray-800 p-3 flex-grow terminal-text custom-scrollbar rounded-b-xl overflow-y-auto h-full relative text-sm leading-relaxed';
+                        els.terminalHeader.className = 'bg-gray-200 text-gray-700 px-3 py-2 rounded-t-xl flex justify-between items-center select-none';
+                        els.lessonHeader.className = 'bg-gray-200 text-gray-700 px-4 py-2.5 rounded-t-xl flex justify-between items-center';
+                        els.appHeader.className = 'bg-white text-gray-800 shadow-lg border-b border-gray-200 p-4';
+                        els.lessonPanel.className = 'bg-gray-50 p-4 flex-grow rounded-b-xl overflow-y-auto custom-scrollbar shadow-inner text-sm leading-relaxed';
+                        els.body.className = 'bg-gradient-to-br from-gray-50 to-white h-full flex flex-col';
+                        break;
+                    case 'hacker':
+                        els.terminal.className = 'bg-black text-green-500 p-3 flex-grow terminal-text custom-scrollbar rounded-b-xl overflow-y-auto h-full relative text-sm leading-relaxed';
+                        els.terminalHeader.className = 'bg-black text-green-500 px-3 py-2 rounded-t-xl flex justify-between items-center select-none';
+                        els.lessonHeader.className = 'bg-black text-green-500 px-4 py-2.5 rounded-t-xl flex justify-between items-center';
+                        els.appHeader.className = 'bg-black text-green-500 shadow-lg border-b border-green-900 p-4';
+                        els.lessonPanel.className = 'bg-gray-950 text-green-300 p-4 flex-grow rounded-b-xl overflow-y-auto custom-scrollbar shadow-inner text-sm leading-relaxed';
+                        els.body.className = 'bg-black h-full flex flex-col';
+                        break;
+                    case 'ocean':
+                        els.terminal.className = 'bg-slate-900 text-sky-300 p-3 flex-grow terminal-text custom-scrollbar rounded-b-xl overflow-y-auto h-full relative text-sm leading-relaxed';
+                        els.terminalHeader.className = 'bg-slate-800 text-sky-300 px-3 py-2 rounded-t-xl flex justify-between items-center select-none';
+                        els.lessonHeader.className = 'bg-slate-800 text-sky-300 px-4 py-2.5 rounded-t-xl flex justify-between items-center';
+                        els.appHeader.className = 'bg-slate-900 text-sky-300 shadow-lg border-b border-sky-900 p-4';
+                        els.lessonPanel.className = 'bg-slate-50 p-4 flex-grow rounded-b-xl overflow-y-auto custom-scrollbar shadow-inner text-sm leading-relaxed';
+                        els.body.className = 'bg-gradient-to-br from-slate-100 to-sky-100 h-full flex flex-col';
+                        break;
+                }
+                // Update terminal prompt text color based on theme
+                document.querySelectorAll('#prompt-line .text-blue-400, #prompt-line .text-white').forEach(function(el) {
+                    if (theme === 'light') { el.className = el.className.replace('text-blue-400', 'text-blue-600').replace('text-white', 'text-gray-800'); }
+                    else { el.className = el.className.replace('text-blue-600', 'text-blue-400').replace('text-gray-800', 'text-white'); }
+                });
+            }
+
+            // Modals
+            document.querySelectorAll('.modal-close, #closeTutorialBtn2').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    document.getElementById('tutorialModal').classList.add('hidden');
+                    document.getElementById('cheatSheetModal').classList.add('hidden');
+                });
+            });
+            document.getElementById('startTutorialBtn').addEventListener('click', function() {
+                document.getElementById('tutorialModal').classList.add('hidden');
+                commands.tutorial([]);
+            });
+            document.getElementById('tutorialBtn').addEventListener('click', function() {
+                document.getElementById('tutorialModal').classList.remove('hidden');
+            });
+            document.getElementById('clearBtn').addEventListener('click', function() {
+                document.getElementById('output').innerHTML = '';
+            });
+            document.getElementById('cheatSheetBtn').addEventListener('click', function() {
+                document.getElementById('cheatSheetModal').classList.remove('hidden');
+            });
+            [document.getElementById('tutorialModal'), document.getElementById('cheatSheetModal')].forEach(function(m) {
+                m.addEventListener('click', function(e) { if (e.target === m) m.classList.add('hidden'); });
+            });
+
+            // Confirm modal
+            document.getElementById('confirmCancelBtn').addEventListener('click', function() {
+                document.getElementById('confirmModal').classList.add('hidden');
+                state.pendingCommand = null;
+            });
+            document.getElementById('confirmOkBtn').addEventListener('click', function() {
+                document.getElementById('confirmModal').classList.add('hidden');
+                if (state.pendingCommand) {
+                    const cmd = state.pendingCommand;
+                    state.pendingCommand = null;
+                    const parts = cmd.split(/\s+/);
+                    const c = parts[0].toLowerCase();
+                    if (commands[c]) {
+                        const result = commands[c](parts.slice(1));
+                        if (result) addOutput(result);
+                    }
+                }
+            });
+
+            document.getElementById('fullscreenBtn').addEventListener('click', function() {
+                const el = document.getElementById('terminal');
+                if (!document.fullscreenElement) {
+                    (el.requestFullscreen || el.mozRequestFullScreen || el.webkitRequestFullscreen || el.msRequestFullscreen).call(el);
+                } else {
+                    (document.exitFullscreen || document.mozCancelFullScreen || document.webkitExitFullscreen || document.msExitFullscreen).call(document);
+                }
+            });
+
+            document.getElementById('prevLessonBtn').addEventListener('click', function() {
+                if (state.tutorialMode && state.tutorialStep > 0) { state.tutorialStep--; startTutorial(); updateLessonList(); }
+            });
+            document.getElementById('nextLessonBtn').addEventListener('click', function() {
+                if (state.tutorialMode && state.tutorialStep < tutorials.length - 1) { state.tutorialStep++; startTutorial(); updateLessonList(); }
+            });
+
+            applyTheme('dark');
+            updateLessonList();
+        });
+    </script>
+</body>
+</html>
